@@ -29,6 +29,7 @@ class FireTVDevice(PollingDevice):
         self._device_config = device_config
         self._client: FireTVClient | None = None
         self._connect_lock: asyncio.Lock = asyncio.Lock()
+        self._lifecycle_lock: asyncio.Lock = asyncio.Lock()
         self._state: str = "UNKNOWN"
         self._last_wake_attempt: float = 0.0
 
@@ -96,6 +97,10 @@ class FireTVDevice(PollingDevice):
         await asyncio.sleep(3)
         return await client.test_connection(max_retries=2, retry_delay=2.0)
 
+    async def connect(self) -> bool:
+        async with self._lifecycle_lock:
+            return await super().connect()
+
     async def establish_connection(self) -> FireTVClient:
         """
         Establish connection to Fire TV - called by framework on startup.
@@ -160,12 +165,13 @@ class FireTVDevice(PollingDevice):
         return await client.send_navigation_command("sleep")
 
     async def disconnect(self) -> None:
-        async with self._connect_lock:
-            if self._client:
-                await self._client.close()
-                self._client = None
-        self._state = "UNAVAILABLE"
-        await super().disconnect()
+        async with self._lifecycle_lock:
+            async with self._connect_lock:
+                if self._client:
+                    await self._client.close()
+                    self._client = None
+            self._state = "UNAVAILABLE"
+            await super().disconnect()
 
     async def send_command(self, command: str) -> bool:
         """

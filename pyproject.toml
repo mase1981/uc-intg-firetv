@@ -29,8 +29,8 @@ classifiers = [
 ]
 
 dependencies = [
-    "ucapi>=0.7.0",
-    "ucapi-framework>=1.9.6",
+    "ucapi>=0.8.0",
+    "ucapi-framework>=1.10.0",
     "aiohttp>=3.9.0",
     "certifi>=2024.2.2",
     "zeroconf>=0.132.0",

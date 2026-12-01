@@ -331,6 +331,8 @@ class FireTVRemote(RemoteEntity):
                 return StatusCodes.OK if success else StatusCodes.SERVER_ERROR
             if cmd_id == "send_cmd_sequence" and params and 'sequence' in params:
                 sequence = params['sequence']
+                if isinstance(sequence, str):
+                    sequence = [c.strip() for c in sequence.split(',') if c.strip()]
                 seq_repeat = params.get('repeat', 1) or 1
                 seq_delay = params.get('delay', 0) or 0
                 seq_hold = params.get('hold', 0) or 0
