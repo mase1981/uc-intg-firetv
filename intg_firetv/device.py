@@ -92,8 +92,12 @@ class FireTVDevice(PollingDevice):
             return False
 
         self._last_wake_attempt = now
-        _LOG.info("[%s] Unreachable, sending wake-up via DIAL (port 8009)", self.log_id)
-        await client.wake_up()
+        # While the Fire TV is off every poll ends up here: keep that out of the log
+        quiet = self._state == "OFF"
+        _LOG.log(logging.DEBUG if quiet else logging.INFO, "[%s] Unreachable, sending wake-up via DIAL (port 8009)", self.log_id)
+        # A Fire TV that doesn't answer the wake-up is asleep: re-testing it only costs time
+        if not await client.wake_up(failure_level=logging.DEBUG if quiet else logging.WARNING):
+            return False
         await asyncio.sleep(3)
         return await client.test_connection(max_retries=2, retry_delay=2.0)
 

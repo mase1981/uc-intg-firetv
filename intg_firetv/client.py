@@ -98,10 +98,10 @@ class FireTVClient:
 
         return headers
 
-    async def wake_up(self) -> bool:
+    async def wake_up(self, failure_level: int = logging.WARNING) -> bool:
         await self._ensure_session()
 
-        _LOG.info(f"Sending wake-up POST to Fire TV")
+        _LOG.debug(f"Sending wake-up POST to Fire TV")
         _LOG.debug(f"Wake-up URL: {self._wake_url}")
 
         try:
@@ -122,7 +122,7 @@ class FireTVClient:
                     return True
 
         except Exception as e:
-            _LOG.warning(f"Wake-up failed: {e!r}")
+            _LOG.log(failure_level, f"Wake-up failed: {e!r}")
             return False
 
     async def request_pin(self, friendly_name: str = "UC Remote") -> bool:
@@ -201,16 +201,16 @@ class FireTVClient:
                     _LOG.warning(f"❌️ Unexpected response to connection attempt {attempt}/{max_retries}. status: {response.status}")
 
             except asyncio.TimeoutError:
-                _LOG.warning(f"⏱️ Connection timeout to {self.host}:{self.port} (attempt {attempt}/{max_retries})")
+                _LOG.debug(f"⏱️ Connection timeout to {self.host}:{self.port} (attempt {attempt}/{max_retries})")
 
             except (aiohttp.ClientConnectorError, aiohttp.ServerDisconnectedError) as e:
-                _LOG.warning(f"❌️ Connection failed to {self.host}:{self.port} (attempt {attempt}/{max_retries}): {str(e)}")
+                _LOG.debug(f"❌️ Connection failed to {self.host}:{self.port} (attempt {attempt}/{max_retries}): {str(e)}")
 
             except Exception as e:
                 _LOG.warning(f"❌️ Unexpected error (attempt {attempt}/{max_retries}): {str(e)}")
 
             if attempt < max_retries:
-                _LOG.info(f"⏳ Waiting {retry_delay} seconds before retry...")
+                _LOG.debug(f"⏳ Waiting {retry_delay} seconds before retry...")
                 await asyncio.sleep(retry_delay)
 
         _LOG.debug(f"Device {self.host}:{self.port} not reachable after {max_retries} attempt(s)")
