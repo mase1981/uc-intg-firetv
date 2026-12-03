@@ -6,6 +6,7 @@ Fire TV REST API Client Implementation.
 """
 
 import asyncio
+import errno
 import logging
 import ssl
 import time
@@ -23,6 +24,7 @@ _LOG = logging.getLogger(__name__)
 WAKE_TIMEOUT = 3.0
 RETRY_INTERVAL = 0.25
 RETRY_WINDOW = 3.0
+NETWORK_WAIT = 10.0
 
 
 class TokenInvalidError(Exception):
@@ -220,6 +222,9 @@ class FireTVClient:
 
     async def _send_command_with_retry(self, command_func, command_name: str, **send_params):
         start = time.monotonic()
+        failures = 0
+        wake = None
+        woke = False
         for attempt in count(1):
             try:
                 _LOG.debug(f"Sending command {command_name}, attempt {attempt}, params {send_params}")
@@ -236,14 +241,35 @@ class FireTVClient:
 
             except ClientConnectionError as e:
                 _LOG.warning(f"Connection error on {command_name} (attempt {attempt}): {e}")
+                now = time.monotonic()
 
-                if time.monotonic() - start >= RETRY_WINDOW:
+                # A key press that wakes the Remote arrives before its WiFi is back:
+                # wait for the network before retrying or waking the Fire TV
+                if getattr(e, "errno", None) == errno.ENETUNREACH:
+                    if now - start >= NETWORK_WAIT:
+                        _LOG.error(f"❌ {command_name} failed, network still unreachable after {attempt} attempts")
+                        raise
+                    await asyncio.sleep(RETRY_INTERVAL)
+                    continue
+
+                failures += 1
+                if failures == 1:
+                    window_start = now
+                    continue
+                woken = wake is not None and wake.done() and not wake.cancelled() and wake.result()
+                if woken and not woke:
+                    # Give the Fire TV the full window to come up after a successful wake-up
+                    woke = True
+                    window_start = now
+                if now - window_start >= RETRY_WINDOW:
                     _LOG.error(f"❌ {command_name} failed after {attempt} attempts")
                     raise
-                if attempt == 2 and (not self._wake_task or self._wake_task.done()):
-                    self._wake_task = asyncio.create_task(self.wake_up())
-                if attempt > 1:
-                    await asyncio.sleep(RETRY_INTERVAL)
+                if wake is None or (wake.done() and not woken):
+                    # First wake-up, or the last one failed: (re-)send it
+                    if not self._wake_task or self._wake_task.done():
+                        self._wake_task = asyncio.create_task(self.wake_up())
+                    wake = self._wake_task
+                await asyncio.sleep(RETRY_INTERVAL)
 
             except Exception as e:
                 _LOG.error(f"Unexpected error in {command_name}: {e}")
